@@ -59,15 +59,5 @@ DildakMod/
    python bot.py
    ```
 
-## Как закинуть на GitHub
-
-```bash
-git init
-git branch -M main
-git add .
-git commit -m "Initial commit: DildakMod v2.0"
-git remote add origin https://github.com/<ВАШ_ЛОГИН>/<ВАШ_РЕПОЗИТОРИЙ>.git
-git push -u origin main
-```
-
-Перед отправкой убедитесь, что файл `.env` не добавлен в индекс Git (он уже прописан в `.gitignore`).
+** ПОДДЕРЖКА БОТА**
+** USERNAME DISCORD: otikf**
