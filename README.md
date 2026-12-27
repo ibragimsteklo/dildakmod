@@ -59,5 +59,6 @@ DildakMod/
    python bot.py
    ```
 
-** ПОДДЕРЖКА БОТА**
-** USERNAME DISCORD: otikf**
+**ПОДДЕРЖКА БОТА**
+
+**USERNAME DISCORD: otikf**
