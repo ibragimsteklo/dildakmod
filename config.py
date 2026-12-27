@@ -1,48 +1,53 @@
-import os
 from dataclasses import dataclass
+import os
+from pathlib import Path
+from dotenv import load_dotenv
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
-BACKUP_DIR = os.path.join(DATA_DIR, "backups")
-DB_PATH = os.path.join(DATA_DIR, "dildakmod.db")
+load_dotenv()
 
-LOG_CHANNEL_NAME = "dildakmod-audit"
-WINDOW_SECONDS = 10
-
-ANTICRASH_LIMITS = {
-    "channel_delete": 2,
-    "channel_create": 3,
-    "role_delete": 2,
-    "role_create": 3,
-    "ban": 3,
-    "kick": 3,
-    "webhook_create": 2,
-}
-
-DEFAULT_SPAM_MSG_COUNT = 5
-DEFAULT_SPAM_TIME_WINDOW = 5
-DEFAULT_MAX_MENTIONS = 5
-DEFAULT_TIMEOUT_MINUTES = 10
-DEFAULT_AUTO_BACKUP_HOURS = 6
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+BACKUPS_DIR = DATA_DIR / "backups"
+MUSIC_DIR = BASE_DIR / "music"
+COGS_DIR = BASE_DIR / "cogs"
+DB_PATH = DATA_DIR / "dildakmod.db"
 
 
-@dataclass
+@dataclass(frozen=True)
 class BotConfig:
     token: str
     prefix: str = "!"
+    dev_guild_id: int | None = None
+    spam_max_messages: int = 5
+    spam_window_seconds: float = 6.0
+    spam_mute_minutes: int = 5
+    raid_max_joins: int = 6
+    raid_window_seconds: float = 10.0
+    raid_mute_minutes: int = 15
+    max_warnings_auto_mute: int = 3
+    auto_mute_on_max_warns_minutes: int = 60
+
+    def ensure_dirs(self) -> None:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+        MUSIC_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def load_config() -> BotConfig:
-    env_path = os.path.join(BASE_DIR, ".env")
-    if os.path.exists(env_path):
-        with open(env_path, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
-
     token = os.getenv("DISCORD_TOKEN", "").strip()
     prefix = os.getenv("BOT_PREFIX", "!").strip() or "!"
-    return BotConfig(token=token, prefix=prefix)
+    raw_guild_id = os.getenv("DEV_GUILD_ID", "").strip()
+
+    dev_guild_id: int | None = None
+    if raw_guild_id:
+        try:
+            dev_guild_id = int(raw_guild_id)
+        except ValueError as exc:
+            raise RuntimeError("DEV_GUILD_ID в .env должен быть целым числом.") from exc
+
+    if not token or token in {"your_discord_bot_token_here", "ВАШ_ТОКЕН_БОТА"}:
+        raise RuntimeError(
+            "Укажите корректный DISCORD_TOKEN в файле .env (см. .env.example)."
+        )
+
+    return BotConfig(token=token, prefix=prefix, dev_guild_id=dev_guild_id)
