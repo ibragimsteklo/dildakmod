@@ -1,175 +1,130 @@
 import asyncio
 import discord
 from discord.ext import commands
-from cogs.reports import ReportPanelView
-from config import COGS_DIR, BotConfig, DB_PATH, load_config
+
+from config import DISCORD_TOKEN, BOT_NAME, BOT_VERSION
 from database import Database
-from utils import build_embed
+
+EXTENSIONS = [
+    "cogs.moderation",
+    "cogs.backup",
+    "cogs.audit",
+    "cogs.antinuke",
+    "cogs.music",
+]
 
 
 class DildakModBot(commands.Bot):
-    def __init__(self, cfg: BotConfig, db: Database) -> None:
+    def __init__(self):
         intents = discord.Intents.default()
-        intents.message_content = True
         intents.members = True
+        intents.message_content = True
+        intents.guilds = True
         intents.voice_states = True
+        intents.moderation = True
 
         super().__init__(
-            command_prefix=commands.when_mentioned_or(cfg.prefix),
+            command_prefix="!",
             intents=intents,
             help_command=None,
         )
-        self.cfg = cfg
-        self.db = db
+        self.db = Database()
 
     async def setup_hook(self) -> None:
-        self.add_view(ReportPanelView(self))
+        await self.db.connect()
+        print(f"[{BOT_NAME}] База данных SQLite подключена.")
 
-        for file_path in sorted(COGS_DIR.glob("*.py")):
-            if file_path.name.startswith("_"):
-                continue
-            ext_name = f"cogs.{file_path.stem}"
-            await self.load_extension(ext_name)
+        for ext in EXTENSIONS:
+            try:
+                await self.load_extension(ext)
+                print(f"[{BOT_NAME}] Загружен модуль: {ext}")
+            except Exception as e:
+                print(f"[{BOT_NAME}] Ошибка загрузки {ext}: {e}")
 
-        if self.cfg.dev_guild_id:
-            guild_obj = discord.Object(id=self.cfg.dev_guild_id)
-            self.tree.copy_global_to(guild=guild_obj)
-            await self.tree.sync(guild=guild_obj)
+        synced = await self.tree.sync()
+        print(f"[{BOT_NAME}] Синхронизировано слэш-команд: {len(synced)}")
 
     async def on_ready(self) -> None:
-        assert self.user is not None
-        print(f"[DildakMod] Запущен как {self.user} (ID: {self.user.id})")
-        for guild in self.guilds:
-            self.db.ensure_guild(guild.id)
+        print(f"========================================")
+        print(f"  {BOT_NAME} v{BOT_VERSION} запущен!")
+        print(f"  Аккаунт: {self.user} ({self.user.id})")
+        print(f"  Серверов: {len(self.guilds)}")
+        print(f"========================================")
 
-    async def on_command_error(self, ctx: commands.Context, error: commands.CommandError) -> None:
-        if isinstance(error, commands.CommandNotFound):
-            return
-        if isinstance(error, commands.NoPrivateMessage):
-            await ctx.send(
-                embed=build_embed(
-                    "❌ Только на сервере",
-                    "Эта команда работает только в текстовых каналах серверов.",
-                    discord.Color.red(),
-                )
+        await self.change_presence(
+            activity=discord.Activity(
+                type=discord.ActivityType.watching,
+                name="за порядком | /help",
             )
-        elif isinstance(error, commands.MissingPermissions):
-            await ctx.send(
-                embed=build_embed(
-                    "❌ Недостаточно прав",
-                    "У вас нет прав для выполнения этой команды.",
-                    discord.Color.red(),
-                )
-            )
-        elif isinstance(error, commands.BotMissingPermissions):
-            perms = ", ".join(error.missing_permissions)
-            await ctx.send(
-                embed=build_embed(
-                    "❌ Недостаточно прав у бота",
-                    f"Боту не хватает прав: `{perms}`.",
-                    discord.Color.red(),
-                )
-            )
-        elif isinstance(error, commands.MemberNotFound):
-            await ctx.send(
-                embed=build_embed(
-                    "❌ Участник не найден",
-                    "Укажите @упоминание или корректный ID участника.",
-                    discord.Color.red(),
-                )
-            )
-        elif isinstance(error, commands.MissingRequiredArgument):
-            await ctx.send(
-                embed=build_embed(
-                    "❌ Не хватает аргументов",
-                    f"Проверьте параметры команды. Напишите `{self.cfg.prefix}help`.",
-                    discord.Color.red(),
-                )
-            )
-        else:
-            print(f"[DildakMod] Ошибка команды {ctx.command}: {error}")
+        )
+
+    async def close(self) -> None:
+        await self.db.close()
+        await super().close()
 
 
-async def _main() -> None:
-    cfg = load_config()
-    cfg.ensure_dirs()
-    db = Database(DB_PATH)
-    bot = DildakModBot(cfg=cfg, db=db)
+bot = DildakModBot()
 
-    @bot.command(name="help")
-    async def cmd_help(ctx: commands.Context) -> None:
-        p = cfg.prefix
-        embed = build_embed(
-            "🛡️ Справка DildakMod",
-            "Модульный бот модерации, защиты серверов, жалоб и воспроизведения аудио в ГС.",
-            discord.Color.blurple(),
-        )
-        embed.add_field(
-            name="🔨 Модерация",
-            value=(
-                f"`{p}kick @user [причина]` — исключить участника
-"
-                f"`{p}ban @user [причина]` — забанить участника
-"
-                f"`{p}unban <ID> [причина]` — разбанить по ID
-"
-                f"`{p}mute @user [минуты] [причина]` — тайм-аут / мут
-"
-                f"`{p}unmute @user` — снять мут
-"
-                f"`{p}clear <1-100>` — очистить сообщения"
-            ),
-            inline=False,
-        )
-        embed.add_field(
-            name="⚠️ Предупреждения и жалобы",
-            value=(
-                f"`{p}warn @user [причина]` — выдать предупреждение
-"
-                f"`{p}warnings @user` — посмотреть предупреждения
-"
-                f"`{p}clearwarns @user` — очистить предупреждения
-"
-                f"`{p}report` — открыть форму жалобы
-"
-                f"`{p}reportpanel` — опубликовать панель жалоб с кнопкой"
-            ),
-            inline=False,
-        )
-        embed.add_field(
-            name="🛡️ Защита, логи и бэкапы",
-            value=(
-                f"`{p}setup [#канал_логов] [#канал_жалоб]` — настройка каналов
-"
-                f"`{p}protection [spam|raid] [on|off]` — статус/переключение защиты
-"
-                f"`{p}whitelist @user` — белый список
-"
-                f"`{p}backup` — сохранить JSON-бэкап структуры сервера"
-            ),
-            inline=False,
-        )
-        embed.add_field(
-            name="🎧 Голосовой канал (папка `music/`)",
-            value=(
-                f"`{p}join` — зайти в голосовой канал
-"
-                f"`{p}play <файл.mp3>` — проиграть файл из `music/`
-"
-                f"`{p}stop` — остановить воспроизведение
-"
-                f"`{p}leave` — выйти из голосового канала"
-            ),
-            inline=False,
-        )
-        await ctx.send(embed=embed)
 
-    try:
-        async with bot:
-            await bot.start(cfg.token)
-    finally:
-        db.close()
+@bot.tree.command(name="help", description=f"Показать список команд бота {BOT_NAME}")
+async def help_command(interaction: discord.Interaction):
+    embed = discord.Embed(
+        title=f"📖 Команды бота {BOT_NAME} v{BOT_VERSION}",
+        description="Все команды работают через слэш (`/`).",
+        color=discord.Color.blurple(),
+    )
+    embed.add_field(
+        name="🔨 Модерация и варны",
+        value=(
+            "`/warn` `/warns` `/unwarn` `/clearwarns` `/warn_settings`\n"
+            "`/kick` `/ban` `/unban` `/timeout` `/purge`"
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="💾 Бэкапы сервера (в БД)",
+        value=(
+            "`/backup_create` `/backup_list` `/backup_info`\n"
+            "`/backup_restore` *(ТОЛЬКО владелец)* `/backup_delete` *(ТОЛЬКО владелец)*"
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="🛡️ Антикраш и Антирейд",
+        value=(
+            "`/antinuke_toggle` `/antiraid_toggle` `/antinuke_action` `/antinuke_status`\n"
+            "`/whitelist_add` `/whitelist_remove` `/whitelist_list`\n"
+            "`/lockdown` `/unlock` `/lockserver` `/unlockserver`"
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="📋 Аудит и авто-бэкап",
+        value="`/audit_setup` `/audit_disable` `/audit_status` `/autobackup_toggle`",
+        inline=False,
+    )
+    embed.add_field(
+        name="🎵 Музыка (YouTube, SoundCloud и др.)",
+        value=(
+            "`/play` `/skip` `/pause` `/resume` `/stop`\n"
+            "`/queue` `/nowplaying` `/volume` `/shuffle` `/leave`"
+        ),
+        inline=False,
+    )
+    embed.set_footer(text=f"{BOT_NAME} • Авто-бэкап при добавлении любых ботов включён по умолчанию")
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+async def main():
+    if not DISCORD_TOKEN:
+        print(
+            "❌ ОШИБКА: Не найден DISCORD_TOKEN! "
+            "Скопируйте .env.example в .env и вставьте токен вашего бота."
+        )
+        return
+    async with bot:
+        await bot.start(DISCORD_TOKEN)
 
 
 if __name__ == "__main__":
-    asyncio.run(_main())
+    asyncio.run(main())
