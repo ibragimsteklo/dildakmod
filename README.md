@@ -28,6 +28,15 @@
 
 ---
 
+## ВНИМАНИЕ ПРИ УСТАНОВКЕ СОЗДАЙТЕ ФАЙЛ
+с названием ".env " и расширением  " .example "
+с внутриностями " # Вставьте токен вашего бота из Discord Developer Portal
+DISCORD_TOKEN=your_discord_bot_token_here
+
+# Путь к файлу базы данных SQLite (необязательно)
+DB_PATH=data/dildakmod.db
+ "
+
 ## 📁 Структура проекта
 
 ```text
